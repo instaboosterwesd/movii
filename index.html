@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetMirror API Demo</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.5rem; margin-bottom: 1rem; }
+    .search-box { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    input[type="text"] { flex: 1; padding: 0.75rem; font-size: 1rem; border: 1px solid #ccc; border-radius: 4px; }
+    button { padding: 0.75rem 1.5rem; font-size: 1rem; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    th { background: #f9fafb; font-weight: 600; }
+    .status { padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.875rem; }
+    .status.success { background: #dcfce7; color: #166534; }
+    .status.error { background: #fee2e2; color: #991b1b; }
+    .status.loading { background: #fef3c7; color: #92400e; }
+    a { color: #2563eb; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>NetMirror Search & Video Link Extractor</h1>
+
+  <div class="search-box">
+    <input type="text" id="query" placeholder="Enter movie/show name (e.g., wednesday)" value="wednesday">
+    <button id="searchBtn">Search</button>
+  </div>
+
+  <table id="resultsTable" class="hidden">
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Content ID</th>
+        <th>Video Link</th>
+      </tr>
+    </thead>
+    <tbody id="resultsBody"></tbody>
+  </table>
+
+  <script>
+    const BASE_URL = "https://net52.cc";
+    const HEADERS = {
+      "User-Agent": "NetMirror/3.1 (Android 14; ReactNative) /OS.Gatu v3.1",
+      "X-Requested-With": "app.netmirror.nmv2",
+      "Accept": "application/json",
+    };
+
+    async function searchMovies(query) {
+      const url = `${BASE_URL}/mobile/search.php?q=${encodeURIComponent(query)}`;
+      const resp = await fetch(url, { headers: HEADERS });
+      const data = await resp.json();
+      return data.searchResult || [];
+    }
+
+    async function getVideoLink(contentId) {
+      const url = `${BASE_URL}/streamtape.php`;
+      const stdata = btoa(contentId);
+      const body = new URLSearchParams({ stdata });
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      });
+      const data = await resp.json();
+      return data.status === "success" ? data.dlUrl : null;
+    }
+
+    async function runSearch() {
+      const query = document.getElementById("query").value.trim();
+      if (!query) return;
+
+      const btn = document.getElementById("searchBtn");
+      const tbody = document.getElementById("resultsBody");
+      const table = document.getElementById("resultsTable");
+
+      btn.disabled = true;
+      btn.textContent = "Searching...";
+      tbody.innerHTML = "";
+      table.classList.add("hidden");
+
+      try {
+        const results = await searchMovies(query);
+        if (results.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="3">No results found.</td></tr>';
+          table.classList.remove("hidden");
+          return;
+        }
+
+        table.classList.remove("hidden");
+
+        for (const item of results) {
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td>${escapeHtml(item.t)}</td>
+            <td><code>${escapeHtml(item.id)}</code></td>
+            <td><span class="status loading">Loading...</span></td>
+          `;
+          tbody.appendChild(row);
+
+          const statusCell = row.querySelector(".status");
+          try {
+            const dlUrl = await getVideoLink(item.id);
+            if (dlUrl) {
+              statusCell.className = "status success";
+              statusCell.innerHTML = `<a href="${escapeHtml(dlUrl)}" target="_blank" rel="noopener">Open Video</a>`;
+            } else {
+              statusCell.className = "status error";
+              statusCell.textContent = "Failed";
+            }
+          } catch (e) {
+            statusCell.className = "status error";
+            statusCell.textContent = "Error";
+          }
+        }
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="3">Error: ${escapeHtml(e.message)}</td></tr>`;
+        table.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Search";
+      }
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", runSearch);
+    document.getElementById("query").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") runSearch();
+    });
+
+    // Auto-run on load
+    runSearch();
+  </script>
+</body>
+</html>
