@@ -44,28 +44,16 @@
   </table>
 
   <script>
-    const BASE_URL = "https://net52.cc";
-    const HEADERS = {
-      "User-Agent": "NetMirror/3.1 (Android 14; ReactNative) /OS.Gatu v3.1",
-      "X-Requested-With": "app.netmirror.nmv2",
-      "Accept": "application/json",
-    };
-
+    // Use relative URLs - proxied through FastAPI server (same origin)
     async function searchMovies(query) {
-      const url = `${BASE_URL}/mobile/search.php?q=${encodeURIComponent(query)}`;
-      const resp = await fetch(url, { headers: HEADERS });
+      const resp = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
       const data = await resp.json();
       return data.searchResult || [];
     }
 
     async function getVideoLink(contentId) {
-      const url = `${BASE_URL}/streamtape.php`;
-      const stdata = btoa(contentId);
-      const body = new URLSearchParams({ stdata });
-      const resp = await fetch(url, {
+      const resp = await fetch(`/api/video?id=${encodeURIComponent(contentId)}`, {
         method: "POST",
-        headers: { ...HEADERS, "Content-Type": "application/x-www-form-urlencoded" },
-        body,
       });
       const data = await resp.json();
       return data.status === "success" ? data.dlUrl : null;
